@@ -30,7 +30,8 @@ const envKeys = Object.keys(env).reduce((prev, next) => {
 console.log('Environment keys loaded:', Object.keys(envKeys));
 
 module.exports = {
-  mode: 'development',
+  // Mode comes from the CLI (--mode production / development); hardcoding it
+  // here overrode the flag and shipped an unminified development bundle.
   entry: './src/index.js',
   output: {
     filename: 'bundle.js',

@@ -12,6 +12,43 @@ try {
   console.error('Failed to initialize Gemini AI client:', error);
 }
 
+// Gemini 2.0 Flash handles ~1M tokens of context, so we can analyze whole
+// documents instead of a snippet. 100k chars (~25k tokens) covers virtually
+// every real-world ToS while keeping requests fast.
+const MAX_CHARS = 100000;
+
+// Memoize results so re-analyzing the same document (e.g. navigating back
+// from the results page) never repeats an API call.
+const analysisCache = new Map();
+const CACHE_MAX_ENTRIES = 10;
+
+function hashText(text) {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  }
+  return `${text.length}:${hash}`;
+}
+
+const responseSchema = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    concerns: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          type: { type: 'string' },
+          details: { type: 'string' },
+        },
+        required: ['type', 'details'],
+      },
+    },
+  },
+  required: ['summary', 'concerns'],
+};
+
 export async function analyzeTermsOfService(text) {
   if (!genAI) {
     console.error('Gemini AI client not initialized');
@@ -28,35 +65,35 @@ export async function analyzeTermsOfService(text) {
     };
   }
 
+  const cacheKey = hashText(text);
+  if (analysisCache.has(cacheKey)) {
+    console.log('Returning cached analysis (no API call)');
+    return analysisCache.get(cacheKey);
+  }
+
   try {
     console.log('Requesting analysis from Gemini AI...');
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
-    
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+
+    const truncated = text.length > MAX_CHARS;
+    const documentText = truncated ? text.substring(0, MAX_CHARS) : text;
+
     const prompt = `
       Please analyze the following Terms of Service text and provide:
       1. A simplified summary (2-3 sentences) that explains the key points in plain language
       2. A list of potential concerns that a user should be aware of (e.g., privacy issues, cancelation policies, data sharing)
-      
-      Format the response as a JSON object with the following structure:
-      {
-        "summary": "The simplified summary goes here",
-        "concerns": [
-          {
-            "type": "Category of concern",
-            "details": "Explanation of the concern"
-          }
-        ]
-      }
-      
+      ${truncated ? '\nNote: the document was truncated; flag that the analysis covers only the portion provided.\n' : ''}
       Terms of Service text to analyze:
-      ${text.substring(0, 1500)}...
+      ${documentText}
     `;
-    
+
     const generationConfig = {
       temperature: 0.4,
       topK: 32,
       topP: 0.95,
-      maxOutputTokens: 1024,
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json',
+      responseSchema,
     };
     
     const safetySettings = [
@@ -89,13 +126,19 @@ export async function analyzeTermsOfService(text) {
     console.log('Received response from Gemini AI');
     
     try {
+      // responseMimeType guarantees raw JSON; the regex is kept as a fallback
+      // in case the model ever wraps it in extra text.
       const jsonMatch = textResponse.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsedResult = JSON.parse(jsonMatch[0]);
         console.log('Successfully parsed response');
+        if (analysisCache.size >= CACHE_MAX_ENTRIES) {
+          analysisCache.delete(analysisCache.keys().next().value);
+        }
+        analysisCache.set(cacheKey, parsedResult);
         return parsedResult;
       }
-      
+
       console.error('Failed to extract JSON pattern from response');
       return {
         summary: textResponse.substring(0, 200) + "...",
