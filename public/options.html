@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Legal Lens AI — Settings</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f3f4f6;
+      display: flex;
+      justify-content: center;
+      padding: 48px 16px;
+      margin: 0;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+    h1 { color: #2563eb; font-size: 22px; margin: 0 0 4px; }
+    p.hint { color: #6b7280; font-size: 13px; margin: 0 0 24px; }
+    label { display: block; font-weight: 600; font-size: 14px; margin: 16px 0 6px; color: #111827; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    button {
+      margin-top: 24px;
+      width: 100%;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    #status { margin-top: 12px; font-size: 13px; text-align: center; min-height: 18px; }
+    #status.ok { color: #059669; }
+    #status.err { color: #dc2626; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Legal Lens AI — Settings</h1>
+    <p class="hint">
+      Your API key is stored locally in your browser (chrome.storage.local) and is only sent to the
+      model provider. Get a free key at
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio</a>.
+    </p>
+
+    <label for="apiKey">Gemini API key</label>
+    <input type="password" id="apiKey" placeholder="AIza..." autocomplete="off">
+
+    <label for="model">Model</label>
+    <select id="model"></select>
+
+    <button id="save">Save settings</button>
+    <p id="status"></p>
+  </div>
+  <script src="../dist/options.js"></script>
+</body>
+</html>

@@ -1,1 +1,13 @@
+# Dependencies
+node_modules/
+
+# Build output (run `npm run build` before loading the extension unpacked)
+dist/
+
+# Secrets
 .env
+
+# Editor / OS noise
+.DS_Store
+.vscode/
+.idea/

@@ -1,12 +1,19 @@
 {
-  "name": "diamondhacks2025",
-  "version": "1.0.0",
-  "description": "this is Legal Lens Ai  the chrome extension that can simplify your terms of sevice so you dont need to sift through it all(we know you wouldnt read it anyway)",
+  "name": "legal-lens-ai",
+  "version": "2.0.0",
+  "description": "Legal Lens AI — a Chrome extension with an agentic AI core that reads Terms of Service for you and explains, in plain language, what you're agreeing to.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "jest",
+    "test:watch": "jest --watch",
     "build": "webpack --mode production",
     "dev": "webpack --mode development --watch"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src"
+    ]
   },
   "repository": {
     "type": "git",
@@ -20,19 +27,22 @@
   },
   "homepage": "https://github.com/DerrickThrower/DiamondHacks2025#readme",
   "dependencies": {
-    "@google/generative-ai": "^0.24.0",
+    "@google/genai": "^2.12.0",
     "dotenv": "^16.4.7",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.5.0"
   },
   "devDependencies": {
+    "@babel/core": "^7.29.7",
     "@babel/preset-env": "^7.26.9",
     "@babel/preset-react": "^7.26.3",
     "@tailwindcss/postcss7-compat": "^2.2.17",
     "autoprefixer": "^10.4.21",
+    "babel-jest": "^30.4.1",
     "babel-loader": "^10.0.0",
     "css-loader": "^7.1.2",
+    "jest": "^30.4.2",
     "postcss": "^8.5.3",
     "postcss-loader": "^8.1.1",
     "style-loader": "^4.0.0",
