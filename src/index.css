@@ -1,3 +1,6 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities; 
+/* Tailwind v4 single-import entry. Utilities are generated on demand from the
+   classes actually used in src/ and public/ — see @source below. */
+@import "tailwindcss";
+
+@source "../src/**/*.{js,jsx}";
+@source "../public/*.html";

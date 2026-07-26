@@ -7,12 +7,19 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "build": "webpack --mode production",
-    "dev": "webpack --mode development --watch"
+    "dev": "webpack --mode development --watch",
+    "validate:manifest": "node scripts/validate-manifest.js",
+    "size": "node scripts/bundle-size.js",
+    "size:update": "node scripts/bundle-size.js --update",
+    "package": "npm run build && npm run validate:manifest && node scripts/package-extension.js",
+    "publish:store": "node scripts/publish-chrome-store.js",
+    "verify": "npm test && npm run validate:manifest && npm run build && npm run size"
   },
   "jest": {
     "testEnvironment": "node",
     "roots": [
-      "<rootDir>/src"
+      "<rootDir>/src",
+      "<rootDir>/scripts"
     ]
   },
   "repository": {
@@ -37,7 +44,8 @@
     "@babel/core": "^7.29.7",
     "@babel/preset-env": "^7.26.9",
     "@babel/preset-react": "^7.26.3",
-    "@tailwindcss/postcss7-compat": "^2.2.17",
+    "@tailwindcss/postcss": "^4.3.3",
+    "archiver": "^7.0.1",
     "autoprefixer": "^10.4.21",
     "babel-jest": "^30.4.1",
     "babel-loader": "^10.0.0",

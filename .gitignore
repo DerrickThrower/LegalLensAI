@@ -4,6 +4,9 @@ node_modules/
 # Build output (run `npm run build` before loading the extension unpacked)
 dist/
 
+# Packaged store artifacts (produced by `npm run package`)
+release/
+
 # Secrets
 .env
 

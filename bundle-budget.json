@@ -1,0 +1,27 @@
+{
+  "$comment": "Bundle-size budgets enforced by scripts/bundle-size.js in CI. maxBytes is the hard ceiling; observed* fields are informational snapshots from the last `npm run size:update`. Raising a ceiling should be a deliberate, reviewed change.",
+  "headroomPercent": 10,
+  "generatedAt": "2026-07-26T09:44:16.943Z",
+  "assets": {
+    "background.js": {
+      "maxBytes": 438272,
+      "observedBytes": 397797,
+      "observedGzipBytes": 71814
+    },
+    "contentScript.js": {
+      "maxBytes": 2048,
+      "observedBytes": 986,
+      "observedGzipBytes": 584
+    },
+    "options.js": {
+      "maxBytes": 37888,
+      "observedBytes": 33570,
+      "observedGzipBytes": 9782
+    },
+    "popup.js": {
+      "maxBytes": 311296,
+      "observedBytes": 282668,
+      "observedGzipBytes": 86863
+    }
+  }
+}

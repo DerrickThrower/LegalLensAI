@@ -13,9 +13,15 @@ validated, plain-language risk report for the user.
 
 ```bash
 npm install          # install dependencies
-npm test             # jest unit tests (agent core)
+npm test             # jest unit tests (agent core + build scripts)
 npm run build        # production build → dist/
 npm run dev          # development build with watch (no eval devtool — MV3 CSP)
+
+npm run verify       # what CI runs: test + validate:manifest + build + size
+npm run validate:manifest  # MV3 rules, manifest file refs, version sync
+npm run size         # enforce bundle-budget.json
+npm run size:update  # regenerate budgets after intentional growth
+npm run package      # build + validate + zip → release/
 ```
 
 There is no runnable dev server: the extension is loaded unpacked from the
@@ -23,7 +29,8 @@ There is no runnable dev server: the extension is loaded unpacked from the
 `public/*.html`, and `dist/*.js` are all referenced relative to the repo root,
 so a build must exist before loading.
 
-Always run `npm test` and `npm run build` before committing.
+**Run `npm run verify` before committing** — it is exactly what CI enforces, so
+a green local run means a green PR.
 
 ## Architecture
 
@@ -51,6 +58,16 @@ src/
 ├── storage/
 │   └── settings.js      # chrome.storage.local settings (API key, model)
 └── options/options.js   # options page logic (vanilla JS, public/options.html)
+
+scripts/                 # CI/release tooling (CommonJS, unit-tested)
+├── validate-manifest.js #   MV3 validation + manifest↔package version sync
+├── bundle-size.js       #   budget enforcement + PR delta reports
+├── package-extension.js #   store zip built from an explicit allowlist
+└── publish-chrome-store.js  # Chrome Web Store API v1.1 upload + publish
+
+.github/workflows/
+├── ci.yml               # push/PR: test matrix, validate, build, size gate
+└── release.yml          # v* tag: verify, package, GitHub release, CWS publish
 ```
 
 ### Data flow for one analysis
@@ -101,14 +118,27 @@ their wire format (see `toGeminiSchema`).
 - React components never touch `chrome.*` directly — go through
   `services/analysisClient.js` or `storage/settings.js`, which are guarded by
   `isExtensionContext()` so they can be imported in tests.
-- Tests are colocated in `src/**/__tests__/` and run in node (no jsdom); the
-  agent core is tested against a scripted mock provider, not live APIs.
-- Webpack entrypoints: `popup`, `background`, `contentScript`, `options` →
-  `dist/[name].js`. Adding a new extension surface means a new entry here plus
-  a manifest/HTML reference.
+- Tests are colocated in `src/**/__tests__/` and `scripts/__tests__/`, and run
+  in node (no jsdom); the agent core is tested against a scripted mock
+  provider and the release scripts against injected fakes — never live APIs.
+- **Styling is Tailwind v4**: configured CSS-first via `@import "tailwindcss"`
+  and `@source` globs in `src/index.css`. There is no `tailwind.config.js`, and
+  `postcss.config.js` uses `@tailwindcss/postcss` (not the v2 `postcss7-compat`
+  shim, which silently ships ~3.7 MB of unpurged CSS).
+- **Adding a webpack entrypoint** (`popup`, `background`, `contentScript`,
+  `options` → `dist/[name].js`) means three coordinated edits: the webpack
+  entry, the manifest/HTML reference, and a `bundle-budget.json` entry. CI
+  fails on any of the three being missed.
+- **Bundle budgets are enforced**, not advisory. Intentional growth is fine —
+  run `npm run size:update` and commit `bundle-budget.json` in the same PR so
+  the increase is reviewed rather than absorbed silently.
+- **Versions must match** across `package.json` and `manifest.json`; a release
+  tag `vX.Y.Z` must match both. `validate:manifest` enforces this.
 
 ## Long-term direction
 
 See `docs/ARCHITECTURE.md` for the design rationale and the roadmap
-(sidepanel UI, Claude provider, clause-pattern knowledge base, eval harness,
-CI). When implementing roadmap items, keep the layering rules above intact.
+(sidepanel UI, Claude provider, clause-pattern knowledge base, eval harness).
+`docs/RELEASING.md` covers the CI/release pipeline, bundle budgets, Chrome Web
+Store credentials, and a failure playbook. When implementing roadmap items,
+keep the layering rules above intact.

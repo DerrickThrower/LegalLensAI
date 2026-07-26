@@ -96,10 +96,41 @@ Ordered roughly by value/effort. Each item respects the existing layering.
    behind an API-key secret. This is the guardrail for prompt/model changes.
 6. **History & diffing** — persist reports per-domain in `chrome.storage.local`
    and diff against previous analyses ("this ToS got worse since March").
-7. **CI** — GitHub Actions running `npm test` + `npm run build` on PRs;
-   package a release zip on tags.
-8. **TypeScript migration** — start with `agent/` and `llm/` (the contract
+7. **TypeScript migration** — start with `agent/` and `llm/` (the contract
    surfaces), components last.
+
+## Delivery pipeline
+
+Release engineering is treated as part of the architecture, not an afterthought:
+an extension that can't be shipped safely can't be iterated on. Full details in
+[`RELEASING.md`](RELEASING.md).
+
+```
+PR ──▶ CI: jest (Node 20/22) ─┐
+       manifest validation ───┼─▶ merge ──▶ tag v* ──▶ verify (version cross-check,
+       build + budget gate ───┘                        full gate) ──▶ zip
+                                                            │
+                                              ┌─────────────┴─────────────┐
+                                              ▼                           ▼
+                                     GitHub Release            Chrome Web Store
+                                     (artifact attached)       (API v1.1, protected env)
+```
+
+Three properties are worth calling out, because each closes a failure mode that
+is invisible until it reaches users:
+
+- **Manifest validation runs twice** — once standalone (fast structural
+  feedback) and once after the build, when the manifest's file references can
+  be checked against what webpack actually emitted. A manifest pointing at a
+  bundle that no longer exists otherwise fails silently at "Load unpacked".
+- **Bundle budgets are hard ceilings**, and a *new* asset with no budget fails
+  too. This is what caught the Tailwind misconfiguration that was shipping a
+  4.1 MB popup; the gate exists so that class of regression is a red check
+  rather than an archaeology project.
+- **The store zip is an allowlist**, derived from the manifest's own
+  references. Excluding a blocklist means every new file in the repo is one
+  oversight away from being published; an allowlist means a stray `.env`
+  cannot be packaged even in principle.
 
 ## Decisions log
 
@@ -107,3 +138,9 @@ Ordered roughly by value/effort. Each item respects the existing layering.
   (this document). Chose Gemini function calling via `@google/genai` (the
   successor to the deprecated `@google/generative-ai`), keys moved from
   bundle-time env to `chrome.storage.local`, jest added for the agent core.
+- **2026-07** Added the CI/release pipeline: manifest validation, bundle-size
+  budgets with PR delta reporting, allowlist-based packaging, and automated
+  Chrome Web Store publishing. Migrated Tailwind v2-compat → v4 CSS-first
+  config in the process; the misconfigured PostCSS plugin had been emitting
+  the entire unpurged Tailwind stylesheet, and `popup.js` went 4.1 MB → 276 KB
+  (−93%) as a result. Budgets were then set against the corrected sizes.
