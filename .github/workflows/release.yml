@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and package, but do not upload to the Chrome Web Store'
+        type: boolean
+        default: true
+      publish_target:
+        description: 'Chrome Web Store track'
+        type: choice
+        options: [trustedTesters, default]
+        default: trustedTesters
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify & package
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      zip_path: ${{ steps.package.outputs.zip_path }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # A tag that disagrees with package.json/manifest.json produces a release
+      # whose artifact reports a different version than its name — catch it
+      # before anything is published.
+      - name: Resolve and cross-check version
+        id: version
+        run: |
+          set -euo pipefail
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          MANIFEST_VERSION=$(node -p "require('./manifest.json').version")
+
+          if [ "$PKG_VERSION" != "$MANIFEST_VERSION" ]; then
+            echo "::error::package.json ($PKG_VERSION) and manifest.json ($MANIFEST_VERSION) disagree."
+            exit 1
+          fi
+
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME implies version $TAG_VERSION but the manifest says $PKG_VERSION."
+              exit 1
+            fi
+          fi
+
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing version $PKG_VERSION"
+
+      - name: Unit tests
+        run: npm test -- --ci --runInBand
+
+      - name: Validate manifest
+        run: npm run validate:manifest
+
+      - name: Production build
+        run: npm run build
+
+      - name: Validate manifest against build output
+        run: npm run validate:manifest
+
+      # A release must never ship a bundle that breached its budget.
+      - name: Enforce bundle-size budget
+        run: npm run size
+
+      - name: Package extension
+        id: package
+        run: node scripts/package-extension.js --out-dir release
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-lens-ai-v${{ steps.version.outputs.version }}
+          path: release/*.zip
+          retention-days: 90
+          if-no-files-found: error
+
+  github-release:
+    name: GitHub release
+    needs: verify
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: legal-lens-ai-v${{ needs.verify.outputs.version }}
+          path: release
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.zip
+          generate_release_notes: true
+          draft: false
+
+  chrome-web-store:
+    name: Chrome Web Store
+    needs: verify
+    runs-on: ubuntu-latest
+    # Gate real uploads behind a protected environment so a publish requires
+    # whatever approval/reviewer rules the environment defines.
+    environment:
+      name: chrome-web-store
+      url: https://chrome.google.com/webstore/detail/${{ vars.CHROME_EXTENSION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: legal-lens-ai-v${{ needs.verify.outputs.version }}
+          path: release
+
+      - name: Publish
+        env:
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+        run: |
+          set -euo pipefail
+          ZIP=$(ls release/*.zip | head -1)
+
+          # A tag push publishes to the public track; a manual run defaults to
+          # trustedTesters and to dry-run, so the risky path is never the default.
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            DRY_RUN=false
+            TARGET=default
+          else
+            DRY_RUN="${{ inputs.dry_run }}"
+            TARGET="${{ inputs.publish_target }}"
+          fi
+
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/publish-chrome-store.js --zip "$ZIP" --target "$TARGET" --dry-run
+          else
+            node scripts/publish-chrome-store.js --zip "$ZIP" --target "$TARGET"
+          fi

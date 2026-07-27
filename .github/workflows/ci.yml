@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to a PR makes the in-flight run obsolete.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Lower bound is the oldest Node we support building on; upper bound
+        # is current LTS, which is what the release job uses.
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        run: npm test -- --ci --runInBand
+
+  validate:
+    name: Validate manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Structural rules only — this job deliberately does not build, so the
+      # manifest's references into dist/ cannot be resolved here. The `build`
+      # job below re-runs the full validation once dist/ exists.
+      - name: Validate manifest.json (structural)
+        run: npm run validate:manifest:structural
+
+  build:
+    name: Build & bundle size
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Production build
+        run: npm run build
+
+      # Now that dist/ exists, re-validate so any manifest reference to a file
+      # the build didn't emit is caught before it reaches a store upload.
+      - name: Validate manifest against build output
+        run: npm run validate:manifest
+
+      # Build the merge-base commit too, so the PR comment can show how much
+      # this change moved each bundle rather than just absolute sizes.
+      - name: Measure base branch bundle sizes
+        id: baseline
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          git worktree add /tmp/base "origin/${{ github.base_ref }}"
+          pushd /tmp/base
+          npm ci --prefer-offline --no-audit --no-fund
+          npm run build
+          node scripts/bundle-size.js --json /tmp/baseline.json || true
+          popd
+          if [ -f /tmp/baseline.json ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check bundle size against budget
+        id: size
+        run: |
+          set -o pipefail
+          BASELINE_ARGS=""
+          if [ "${{ steps.baseline.outputs.found }}" = "true" ]; then
+            BASELINE_ARGS="--baseline /tmp/baseline.json"
+          fi
+          node scripts/bundle-size.js $BASELINE_ARGS \
+            --markdown "$RUNNER_TEMP/size-report.md" \
+            --json "$RUNNER_TEMP/size.json"
+
+      - name: Comment bundle size on PR
+        # Runs even when the gate fails, so reviewers see which asset blew its
+        # budget without opening the job log.
+        if: always() && github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: bundle-size
+          recreate: true
+          path: ${{ runner.temp }}/size-report.md
+
+      - name: Upload unpacked extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-unpacked-${{ github.sha }}
+          path: |
+            manifest.json
+            dist/
+            public/
+            LegalLensAI.png
+          retention-days: 14
