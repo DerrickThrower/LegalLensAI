@@ -11,10 +11,16 @@ import { ANALYSIS_PORT, MSG, LAST_RESULT_KEY } from './messages';
 
 const MIN_PAGE_TEXT_CHARS = 200;
 
+// Chrome refuses to inject content scripts into these, so catch them up front
+// and explain why rather than surfacing an opaque injection failure.
+const BLOCKED_SCHEMES = /^(chrome|chrome-extension|chrome-untrusted|edge|about|devtools|view-source|data|blob|file):/i;
+const BLOCKED_HOSTS = /^https?:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i;
+
 async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new AnalysisError('No active tab found.', 'NO_ACTIVE_TAB');
-  if (/^(chrome|edge|about|chrome-extension):/.test(tab.url || '')) {
+  const url = tab.url || '';
+  if (BLOCKED_SCHEMES.test(url) || BLOCKED_HOSTS.test(url)) {
     throw new AnalysisError('This page cannot be analyzed. Open the site with the terms you want reviewed.', 'UNSUPPORTED_PAGE');
   }
   return tab;

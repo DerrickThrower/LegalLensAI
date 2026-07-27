@@ -24,7 +24,10 @@ export async function getSettings() {
   }
   return {
     provider: stored.provider || 'gemini',
-    apiKey: stored.apiKey || ENV_API_KEY || '',
+    // `??` not `||`: once the user has saved settings, an empty key means they
+    // deliberately cleared it, and must not silently fall back to a key baked
+    // in at build time from .env.
+    apiKey: stored.apiKey ?? ENV_API_KEY ?? '',
     model: stored.model || DEFAULT_MODEL,
   };
 }

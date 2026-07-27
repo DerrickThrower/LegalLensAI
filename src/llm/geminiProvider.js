@@ -24,13 +24,13 @@ function toGeminiSchema(schema) {
   return out;
 }
 
-function toResponse(result) {
-  const toolCalls = (result.functionCalls || []).map((call, i) => ({
-    id: call.id || `call_${i}`,
-    name: call.name,
-    args: call.args || {},
-  }));
-  return { text: result.text || '', toolCalls };
+// Tool outputs carry `{ error }` when a handler rejected the call. Gemini
+// treats "output" and "error" as reserved keys; any other shape is taken as
+// the whole response being the output, which would bury a tool error inside a
+// success payload.
+function toFunctionResponsePayload(output) {
+  if (output && typeof output === 'object' && output.error) return { error: output };
+  return { output };
 }
 
 export function createGeminiProvider({ apiKey, model }) {
@@ -61,19 +61,38 @@ export function createGeminiProvider({ apiKey, model }) {
         },
       });
 
+      // Maps the id the agent core sees onto the id the model actually issued.
+      // The Gemini Developer API does not populate functionCall.id, so the
+      // core gets a synthetic handle for correlation — but only a real,
+      // model-issued id may be echoed back, since the API matches
+      // functionResponse.id against the originating call.
+      const modelCallIds = new Map();
+
+      const toResponse = (result) => {
+        modelCallIds.clear();
+        const toolCalls = (result.functionCalls || []).map((call, i) => {
+          const id = call.id || `call_${i}`;
+          modelCallIds.set(id, call.id || null);
+          return { id, name: call.name, args: call.args || {} };
+        });
+        return { text: result.text || '', toolCalls };
+      };
+
       return {
         async send(text) {
           return toResponse(await chat.sendMessage({ message: text }));
         },
 
         async sendToolResults(results) {
-          const parts = results.map((r) => ({
-            functionResponse: {
-              id: r.id,
+          const parts = results.map((r) => {
+            const functionResponse = {
               name: r.name,
-              response: { result: r.output },
-            },
-          }));
+              response: toFunctionResponsePayload(r.output),
+            };
+            const modelId = modelCallIds.get(r.id);
+            if (modelId) functionResponse.id = modelId;
+            return { functionResponse };
+          });
           return toResponse(await chat.sendMessage({ message: parts }));
         },
       };
