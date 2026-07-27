@@ -9,6 +9,7 @@
     "build": "webpack --mode production",
     "dev": "webpack --mode development --watch",
     "validate:manifest": "node scripts/validate-manifest.js",
+    "validate:manifest:structural": "node scripts/validate-manifest.js --structural-only",
     "size": "node scripts/bundle-size.js",
     "size:update": "node scripts/bundle-size.js --update",
     "package": "npm run build && npm run validate:manifest && node scripts/package-extension.js",

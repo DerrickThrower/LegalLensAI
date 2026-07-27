@@ -8,7 +8,7 @@ failure without pushing.
 | Stage | Trigger | What it does | Blocks on failure |
 |---|---|---|---|
 | `CI / test` | every push + PR | Jest on Node 20 and 22 | ✅ |
-| `CI / validate` | every push + PR | MV3 manifest validation | ✅ |
+| `CI / validate` | every push + PR | MV3 manifest validation, structural rules only (no build in this job) | ✅ |
 | `CI / build` | every push + PR | Production build, re-validate against `dist/`, bundle-size budget, PR size comment, artifact upload | ✅ |
 | `Release / verify` | `v*` tag, manual | Version cross-check, tests, validation, build, size gate, zip | ✅ |
 | `Release / github-release` | `v*` tag | GitHub Release with the zip attached | ✅ |
@@ -18,7 +18,8 @@ failure without pushing.
 
 ```bash
 npm run verify            # test + validate:manifest + build + size  (what CI runs)
-npm run validate:manifest # MV3 rules, file references, version sync
+npm run validate:manifest # MV3 rules, file references, version sync (needs a build)
+npm run validate:manifest:structural  # same minus file references (no build needed)
 npm run size              # bundle budgets; --baseline for deltas
 npm run size:update       # regenerate bundle-budget.json after intentional growth
 npm run package           # build + validate + zip → release/legal-lens-ai-v<version>.zip
@@ -117,6 +118,6 @@ be packaged by accident.
 | `"popup.js" ... exceeding its budget` | Bundle grew | Justify and `npm run size:update`, or trim the import |
 | `"x.js" has no entry in bundle-budget.json` | New webpack entry | `npm run size:update` |
 | `Budgeted asset "x.js" was not emitted` | Renamed/removed entry | Update webpack entries and budgets together |
-| `references "dist/foo.js", which does not exist` | Manifest points at an unbuilt file | Add the webpack entry, or fix the manifest path |
+| `references "dist/foo.js", which does not exist` | Manifest points at an unbuilt file — or `validate:manifest` was run without a build | Run `npm run build` first, or use `validate:manifest:structural`; if the file is genuinely never emitted, add the webpack entry or fix the manifest path |
 | `Upload rejected ... ITEM_NOT_UPDATABLE` | A previous submission is still in review | Wait for review to finish |
 | `invalid_grant` | Expired/revoked refresh token | Re-mint (see above) |

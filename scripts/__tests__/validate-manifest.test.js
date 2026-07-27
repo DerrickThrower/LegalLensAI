@@ -67,6 +67,31 @@ describe('validateManifest', () => {
     expect(errors.join()).toMatch(/background.service_worker references "dist\/background.js"/);
   });
 
+  test('checkFileRefs:false skips file-existence checks but keeps structural rules', () => {
+    const missingEverything = () => false;
+
+    // Full mode flags the unbuilt bundle...
+    const full = validateManifest(VALID_MANIFEST, { fileExists: missingEverything });
+    expect(full.valid).toBe(false);
+
+    // ...structural mode does not, since dist/ legitimately does not exist
+    // before the build step in CI.
+    const structural = validateManifest(VALID_MANIFEST, {
+      fileExists: missingEverything,
+      checkFileRefs: false,
+      packageVersion: '2.1.0',
+    });
+    expect(structural.errors).toEqual([]);
+
+    // But it still catches everything that does not depend on build output.
+    const structuralDrift = validateManifest(
+      { ...VALID_MANIFEST, manifest_version: 2 },
+      { fileExists: missingEverything, checkFileRefs: false, packageVersion: '9.9.9' }
+    );
+    expect(structuralDrift.errors.join()).toMatch(/manifest_version must be 3/);
+    expect(structuralDrift.errors.join()).toMatch(/Version drift/);
+  });
+
   test('rejects a CSP that permits remote code or eval', () => {
     const { errors } = validateManifest(
       { ...VALID_MANIFEST, content_security_policy: { extension_pages: "script-src 'self' 'unsafe-eval'" } },

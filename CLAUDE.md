@@ -18,7 +18,8 @@ npm run build        # production build → dist/
 npm run dev          # development build with watch (no eval devtool — MV3 CSP)
 
 npm run verify       # what CI runs: test + validate:manifest + build + size
-npm run validate:manifest  # MV3 rules, manifest file refs, version sync
+npm run validate:manifest  # MV3 rules, manifest file refs, version sync (needs a build)
+npm run validate:manifest:structural  # same minus file refs (safe before a build)
 npm run size         # enforce bundle-budget.json
 npm run size:update  # regenerate budgets after intentional growth
 npm run package      # build + validate + zip → release/

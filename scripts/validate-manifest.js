@@ -97,8 +97,15 @@ function collectReferencedPaths(manifest) {
 /**
  * Structural validation. `fileExists` is injected so this stays a pure
  * function under test.
+ *
+ * `checkFileRefs: false` skips the referenced-file existence checks, for the
+ * pre-build CI pass where `dist/` legitimately does not exist yet. The
+ * post-build pass runs with them on.
  */
-function validateManifest(manifest, { packageVersion, fileExists = () => true } = {}) {
+function validateManifest(
+  manifest,
+  { packageVersion, fileExists = () => true, checkFileRefs = true } = {}
+) {
   const errors = [];
   const warnings = [];
 
@@ -163,9 +170,11 @@ function validateManifest(manifest, { packageVersion, fileExists = () => true } 
     }
   }
 
-  for (const { source, file } of collectReferencedPaths(manifest)) {
-    if (!fileExists(file)) {
-      errors.push(`${source} references "${file}", which does not exist. Did the build run?`);
+  if (checkFileRefs) {
+    for (const { source, file } of collectReferencedPaths(manifest)) {
+      if (!fileExists(file)) {
+        errors.push(`${source} references "${file}", which does not exist. Did the build run?`);
+      }
     }
   }
 
@@ -181,11 +190,16 @@ function readJson(filePath) {
 }
 
 function main() {
+  // --structural-only validates everything that does not depend on build
+  // output, so it can run before `npm run build` for fast feedback.
+  const structuralOnly = process.argv.includes('--structural-only');
+
   const manifest = readJson(path.join(REPO_ROOT, 'manifest.json'));
   const pkg = readJson(path.join(REPO_ROOT, 'package.json'));
 
   const { errors, warnings } = validateManifest(manifest, {
     packageVersion: pkg.version,
+    checkFileRefs: !structuralOnly,
     // Manifest paths are relative to the repo root, which is what gets loaded
     // unpacked and what gets zipped for the store.
     fileExists: (file) => fs.existsSync(path.join(REPO_ROOT, file)),
@@ -194,12 +208,13 @@ function main() {
   for (const warning of warnings) console.warn(`  warning  ${warning}`);
   for (const error of errors) console.error(`  error    ${error}`);
 
+  const mode = structuralOnly ? 'structural only' : 'including file references';
   if (errors.length) {
-    console.error(`\nManifest validation failed: ${errors.length} error(s), ${warnings.length} warning(s).`);
+    console.error(`\nManifest validation failed (${mode}): ${errors.length} error(s), ${warnings.length} warning(s).`);
     process.exit(1);
   }
 
-  console.log(`Manifest OK — MV3, v${manifest.version}, ${warnings.length} warning(s).`);
+  console.log(`Manifest OK — MV3, v${manifest.version}, ${mode}, ${warnings.length} warning(s).`);
 }
 
 if (require.main === module) main();

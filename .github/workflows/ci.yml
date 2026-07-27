@@ -51,10 +51,11 @@ jobs:
 
       - run: npm ci
 
-      # Runs before the build so a structural manifest error fails fast, then
-      # again inside `build` below to catch references to unbuilt files.
-      - name: Validate manifest.json
-        run: npm run validate:manifest
+      # Structural rules only — this job deliberately does not build, so the
+      # manifest's references into dist/ cannot be resolved here. The `build`
+      # job below re-runs the full validation once dist/ exists.
+      - name: Validate manifest.json (structural)
+        run: npm run validate:manifest:structural
 
   build:
     name: Build & bundle size
