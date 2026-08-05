@@ -39,6 +39,16 @@ see [`CLAUDE.md`](../CLAUDE.md).
 - **Working memory lives in the tools**, not the transcript: findings
   accumulate in the registry, so the final report is assembled from validated
   tool calls rather than parsed from free text.
+- **The document set is discovered, not fixed.** A ToS routinely pushes the
+  substance into a separate document — "we handle your data as described in
+  our Privacy Policy" is meaningless on its own. When the agent reads a clause
+  that defers that way, it can call `fetch_linked_document`; the retrieved
+  policy is segmented and appended to the same section store, and is then read
+  and cited exactly like the original. This is the part of the design a single
+  large prompt cannot replicate: the second document's existence is only
+  discoverable by reading the first, so no amount of context window substitutes
+  for a retrieval step. It is also why the tool registry is mutable and the
+  orchestrator awaits its handlers.
 - **Termination** is tool-driven (`finalize_report`), with three safety nets:
   a turn cap, a one-time "nudge" if the model answers in prose, and a fallback
   report built from accumulated findings + last prose if it never finalizes.
@@ -85,7 +95,12 @@ Ordered roughly by value/effort. Each item respects the existing layering.
    zero changes.
 2. **Side panel UI** — migrate results to `chrome.sidePanel` so reports survive
    focus changes and can sit beside the document being read.
-3. **Clause-pattern knowledge base** — a curated library of known-hostile
+3. **Cross-origin linked documents** — retrieval is currently same-origin only,
+   because reaching other origins needs broad `host_permissions` (extended
+   store review, alarming install prompt). The path forward is
+   `optional_host_permissions` requested from the popup on a user gesture, so
+   the scary prompt appears only for users who want that coverage.
+4. **Clause-pattern knowledge base** — a curated library of known-hostile
    clause patterns (e.g. perpetual content licenses, class-action waivers)
    exposed to the agent as a `match_known_patterns` tool; enables
    "compared to typical ToS" framing.

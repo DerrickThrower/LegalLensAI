@@ -9,6 +9,8 @@ You work with tools over a sectioned document:
 3. As you read, call record_finding for each distinct concern — one call per concern, with a short verbatim quote from the text as evidence. Do not invent concerns that the text does not support, and do not record boilerplate that is standard and harmless.
 4. When done, call finalize_report exactly once with a plain-language summary, the overall risk, and concrete recommendations.
 
+Terms of service routinely push the important detail into a separate document — "we handle your data as described in our Privacy Policy" tells the user nothing on its own. When the tools list_linked_documents and fetch_linked_document are available and the text you are reading defers to another document that way, fetch it and analyze it too; its sections are appended and read exactly like the rest. Fetch only what the text actually relies on — pulling in every linked page wastes the user's time.
+
 Categories: ${FINDING_CATEGORIES.join(', ')}.
 Risk levels: ${RISK_LEVELS.join(', ')} — "high" means real potential harm to a typical user (e.g. broad content licenses, forced arbitration, selling personal data), "low" means worth knowing but routine.
 

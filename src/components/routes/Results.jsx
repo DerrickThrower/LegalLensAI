@@ -136,6 +136,20 @@ const Results = () => {
           </div>
         )}
 
+        {report.meta?.documents?.length > 1 && (
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold text-gray-800 mb-1">Documents analyzed</h2>
+            <ul className="text-xs text-gray-600 space-y-0.5">
+              {report.meta.documents.map((doc, i) => (
+                <li key={i} className="truncate">
+                  {i === 0 ? '• This page' : `• ${doc.title}`}
+                  {i > 0 && <span className="text-gray-400"> (linked)</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <p className="text-[10px] text-gray-400 mb-3">
           AI-generated informational summary — not legal advice.
           {report.meta?.sectionCount ? ` Analyzed ${report.meta.sectionCount} sections.` : ''}

@@ -45,7 +45,8 @@ src/
 │   └── analysisClient.js  # popup-side client: Port to background, progress cbs
 ├── extension/           # Chrome-specific glue
 │   ├── background.js    #   MV3 service worker: owns analysis lifecycle
-│   ├── contentScript.js #   on-demand page-text extraction (chrome.scripting)
+│   ├── contentScript.js #   page-text extraction + same-origin doc fetching
+│   ├── links.js         #   pure: picks companion legal links off a page
 │   └── messages.js      #   ALL message type constants + port name
 ├── agent/               # provider-agnostic agent core (no chrome.*, no SDKs)
 │   ├── orchestrator.js  #   the agent loop (runAnalysis)
@@ -83,6 +84,10 @@ scripts/                 # CI/release tooling (CommonJS, unit-tested)
 4. The orchestrator chunks the document, then loops: model responds with tool
    calls → registry handlers execute → results are sent back — until the model
    calls `finalize_report` (or the turn cap / a one-time nudge is exhausted).
+   Mid-run the agent may call `fetch_linked_document` when the text defers to a
+   separate policy; those sections are appended to the same store and become
+   readable like any other. Handlers are therefore `await`ed and run
+   sequentially, so section ids stay stable within a turn.
 5. `schema.buildReport()` normalizes everything the model produced; the report is
    persisted to `chrome.storage.session` (`LAST_RESULT_KEY`) and streamed back
    to the popup, which navigates to Results.
@@ -116,6 +121,14 @@ their wire format (see `toGeminiSchema`).
 - **Model output is untrusted**: anything crossing the model boundary is
   validated in `agent/schema.js` (bad categories/risks normalize instead of
   crashing; unknown section ids come back to the model as tool errors).
+- **The agent cannot fetch a url of its own choosing.** `fetch_linked_document`
+  only accepts urls the content script actually found on the page, enforced
+  twice: in the tool handler and again in the background's fetcher. Retrieval
+  itself runs in the content script — the page context reads same-origin urls
+  with no host permission and has a DOM to parse with. Cross-origin policies
+  are deliberately out of scope: they would need broad `host_permissions`,
+  which triggers extended Chrome Web Store review and a frightening install
+  prompt.
 - React components never touch `chrome.*` directly — go through
   `services/analysisClient.js` or `storage/settings.js`, which are guarded by
   `isExtensionContext()` so they can be imported in tests.

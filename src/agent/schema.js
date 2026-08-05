@@ -89,6 +89,9 @@ export function buildReport({ finalArgs, findings, meta, fallbackSummary }) {
       title: meta?.title || null,
       sectionCount: meta?.sectionCount ?? null,
       wordCount: meta?.wordCount ?? null,
+      // Every document that ended up in the analysis, including any the agent
+      // fetched because the page referenced it.
+      documents: Array.isArray(meta?.documents) ? meta.documents : [],
       model: meta?.model || null,
       finishedAt: meta?.finishedAt || new Date().toISOString(),
     },

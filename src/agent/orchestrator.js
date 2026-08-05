@@ -19,7 +19,18 @@ export class AnalysisError extends Error {
   }
 }
 
-export async function runAnalysis({ text, meta = {}, provider, onProgress = () => {}, maxTurns = 30 }) {
+export async function runAnalysis({
+  text,
+  meta = {},
+  provider,
+  onProgress = () => {},
+  maxTurns = 30,
+  // Companion documents the page linked to, plus the host-supplied function
+  // that can retrieve one. Both absent (pasted text) means the retrieval tools
+  // are never offered — see createToolRegistry.
+  linkedDocuments = [],
+  fetchDocument = null,
+}) {
   if (!text || text.trim().length < MIN_DOC_CHARS) {
     throw new AnalysisError(
       'This does not look like a full legal document. Provide at least a few paragraphs of text.',
@@ -30,7 +41,7 @@ export async function runAnalysis({ text, meta = {}, provider, onProgress = () =
   onProgress({ phase: 'chunking', detail: 'Segmenting document' });
   const sections = segmentDocument(text);
   const stats = documentStats(sections);
-  const registry = createToolRegistry(sections, { onProgress });
+  const registry = createToolRegistry(sections, { onProgress, linkedDocuments, fetchDocument });
 
   const session = provider.createSession({
     systemPrompt: buildSystemPrompt(),
@@ -55,24 +66,32 @@ export async function runAnalysis({ text, meta = {}, provider, onProgress = () =
       continue;
     }
 
-    const results = toolCalls.map((call) => {
+    // Sequential, not Promise.all: handlers mutate shared state (fetching
+    // appends sections), so a deterministic order keeps section ids stable
+    // when a turn contains several calls.
+    const results = [];
+    for (const call of toolCalls) {
       const handler = registry.handlers[call.name];
       let output;
       if (!handler) {
         output = { error: `Unknown tool "${call.name}".` };
       } else {
         try {
-          output = handler(call.args);
+          output = await handler(call.args);
         } catch (err) {
           output = { error: `Tool failed: ${err.message}` };
         }
       }
-      return { id: call.id, name: call.name, output };
-    });
+      results.push({ id: call.id, name: call.name, output });
+    }
 
     if (registry.isFinalized()) break;
     response = await session.sendToolResults(results);
   }
+
+  // Report the document set as it ended up, not as it started — the agent may
+  // have pulled in policies the page only referenced.
+  const finalSections = registry.getSections();
 
   return buildReport({
     finalArgs: registry.getFinalArgs(),
@@ -80,8 +99,9 @@ export async function runAnalysis({ text, meta = {}, provider, onProgress = () =
     fallbackSummary: lastText ? lastText.slice(0, 600) : null,
     meta: {
       ...meta,
-      sectionCount: stats.sectionCount,
-      wordCount: stats.wordCount,
+      sectionCount: finalSections.length,
+      wordCount: finalSections.reduce((sum, s) => sum + s.wordCount, 0),
+      documents: registry.getDocuments(),
       finishedAt: new Date().toISOString(),
     },
   });

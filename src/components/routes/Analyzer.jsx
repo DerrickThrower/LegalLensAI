@@ -9,6 +9,7 @@ const PHASE_LABELS = {
   starting: 'Starting analysis agent…',
   scanning: 'Scanning sections…',
   reading: 'Reading sections…',
+  fetching: 'Fetching a linked policy…',
   analyzing: 'Recording findings…',
   finalizing: 'Writing final report…',
 };

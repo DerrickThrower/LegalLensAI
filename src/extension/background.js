@@ -37,6 +37,20 @@ async function extractFromPage(tabId) {
   }
 }
 
+// Retrieval is delegated to the content script (page context = same-origin
+// fetch with no host permission, plus a DOM to parse with). The worker's job
+// is to refuse anything the page did not actually link to, so a compromised or
+// confused model cannot direct a fetch of its own choosing.
+function createDocumentFetcher(tabId, allowedUrls) {
+  const allowed = new Set(allowedUrls);
+  return async (url) => {
+    if (!allowed.has(url)) {
+      throw new Error('that url was not linked from the analyzed page');
+    }
+    return chrome.tabs.sendMessage(tabId, { type: MSG.FETCH_LINKED_DOCUMENT, url });
+  };
+}
+
 async function resolveInput({ mode, text }) {
   if (mode === 'text') {
     return { text, meta: { source: 'text' } };
@@ -49,7 +63,13 @@ async function resolveInput({ mode, text }) {
       'PAGE_EXTRACTION_FAILED'
     );
   }
-  return { text: page.text, meta: { source: 'page', url: page.url, title: page.title } };
+  const linkedDocuments = page.links || [];
+  return {
+    text: page.text,
+    meta: { source: 'page', url: page.url, title: page.title },
+    linkedDocuments,
+    fetchDocument: createDocumentFetcher(tab.id, linkedDocuments.map((doc) => doc.url)),
+  };
 }
 
 async function handleAnalysis(port, payload) {
@@ -68,13 +88,15 @@ async function handleAnalysis(port, payload) {
     }
 
     post({ type: MSG.PROGRESS, phase: 'extracting', detail: 'Collecting document text' });
-    const { text, meta } = await resolveInput(payload);
+    const { text, meta, linkedDocuments, fetchDocument } = await resolveInput(payload);
 
     const provider = createProvider(settings);
     const report = await runAnalysis({
       text,
       meta: { ...meta, model: settings.model },
       provider,
+      linkedDocuments,
+      fetchDocument,
       onProgress: ({ phase, detail }) => post({ type: MSG.PROGRESS, phase, detail }),
     });
 

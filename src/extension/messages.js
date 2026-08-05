@@ -14,7 +14,11 @@ export const MSG = {
   ERROR: 'ERROR', // { message, code }
 
   // background → content script (tab message)
-  EXTRACT_PAGE_TEXT: 'EXTRACT_PAGE_TEXT', // → { title, url, text }
+  EXTRACT_PAGE_TEXT: 'EXTRACT_PAGE_TEXT', // → { title, url, text, links }
+  // Fetching runs in the content script, not the worker: the page context can
+  // read same-origin URLs with no host permission at all, and it has a DOM for
+  // parsing the response.
+  FETCH_LINKED_DOCUMENT: 'FETCH_LINKED_DOCUMENT', // { url } → { title, url, text } | { error }
 };
 
 // chrome.storage.session key holding the most recent completed analysis.

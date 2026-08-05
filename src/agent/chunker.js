@@ -72,7 +72,13 @@ function splitLargeBlock(title, text) {
   }));
 }
 
-export function segmentDocument(rawText) {
+/**
+ * @param rawText   the document to segment
+ * @param idOffset  number of sections already in play, so a document fetched
+ *                  mid-analysis continues the id sequence instead of colliding
+ *                  with the sections the model has already read.
+ */
+export function segmentDocument(rawText, { idOffset = 0 } = {}) {
   const text = (rawText || '').replace(/\r\n/g, '\n').trim();
   if (!text) return [];
 
@@ -109,7 +115,7 @@ export function segmentDocument(rawText) {
 
   return expanded
     .filter((b) => b.text.trim())
-    .map((b, i) => makeSection(i + 1, b.title, b.text));
+    .map((b, i) => makeSection(idOffset + i + 1, b.title, b.text));
 }
 
 export function documentStats(sections) {
